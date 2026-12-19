@@ -100,3 +100,7 @@ Thumbs.db
 /asset/bookmarks_2025_9_5.html
 
 eml
+# New inbox frontend build tools
+/frontend/node_modules/
+/frontend/test-results/
+/frontend/playwright-report/

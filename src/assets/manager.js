@@ -45,6 +45,7 @@ export class AssetManager {
 
     this.allowedPrefixes = [
       '/assets/',
+      '/ui/',
       '/pic/',
       '/templates/',
       '/public/',

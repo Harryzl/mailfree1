@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  base: '/ui/',
+  base: '/',
   plugins: [react(), tailwindcss()],
-  build: { outDir: '../public/ui', emptyOutDir: true },
+  build: { outDir: 'dist', assetsDir: 'assets/mailfree', emptyOutDir: true },
 })

@@ -32,7 +32,7 @@ async function fixtures(page: Page, role = 'admin') {
 test('桌面：首屏只加载列表，点开才读正文；支持复制、预览、刷新和域名过滤', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const calls = await fixtures(page)
-  await page.goto('/ui/')
+  await page.goto('/')
   await expect(page.getByRole('button', { name: /登录验证码/ })).toBeVisible()
   expect(calls.some(x => x.path === '/api/email/27')).toBe(false)
   await page.getByRole('button', { name: /登录验证码/ }).click()
@@ -56,7 +56,7 @@ test('桌面：首屏只加载列表，点开才读正文；支持复制、预�
 test('手机：地址、列表、正文可来回切换且不横向溢出', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await fixtures(page)
-  await page.goto('/ui/')
+  await page.goto('/')
   await page.getByRole('button', { name: '打开邮箱地址' }).click()
   await page.getByRole('button', { name: 'inbox@example.test', exact: true }).click()
   await page.getByRole('button', { name: /登录验证码/ }).click()
@@ -68,14 +68,15 @@ test('手机：地址、列表、正文可来回切换且不横向溢出', async
 
 test('沿用原版登录；未登录时不读取邮箱数据', async ({ page }) => {
   const calls = await fixtures(page, 'signedOut')
-  await page.goto('/ui/')
-  await expect(page.getByRole('link', { name: '原版登录' })).toHaveAttribute('href', '/login.html')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '原版登录' })).toHaveCount(0)
   expect(calls.map(x => x.path)).toEqual(['/api/session'])
 })
 
 test('创建自定义邮箱后立即选中新地址', async ({ page }) => {
   const calls = await fixtures(page)
-  await page.goto('/ui/')
+  await page.goto('/')
   await page.getByRole('button', { name: '新建邮箱' }).click()
   await page.getByLabel('自定义地址').fill('newbox')
   await page.getByRole('button', { name: '创建', exact: true }).click()
@@ -85,7 +86,7 @@ test('创建自定义邮箱后立即选中新地址', async ({ page }) => {
 
 test('单邮箱角色不获取管理列表，不显示创建按钮', async ({ page }) => {
   const calls = await fixtures(page, 'mailbox')
-  await page.goto('/ui/')
+  await page.goto('/')
   await expect(page.getByRole('button', { name: /登录验证码/ })).toBeVisible()
   expect(calls.some(x => x.path === '/api/mailboxes' || x.path === '/api/domains')).toBe(false)
   await expect(page.getByRole('button', { name: '新建邮箱' })).toHaveCount(0)
@@ -100,7 +101,7 @@ test('后台不轮询、前台按周期只刷新列表', async ({ page }) => {
   })
   await page.clock.install()
   const calls = await fixtures(page)
-  await page.goto('/ui/')
+  await page.goto('/')
   await expect(page.getByRole('button', { name: /登录验证码/ })).toBeVisible()
   await page.evaluate(() => document.documentElement.setAttribute('data-test-visibility', 'hidden'))
   await page.clock.fastForward(45_001)
@@ -123,7 +124,7 @@ test('页码可直接跳到第 13 页，超出范围时使用最后一页', asyn
     }))
     return route.fulfill({ json: { list, total: 387 } })
   })
-  await page.goto('/ui/')
+  await page.goto('/')
   await expect(page.getByRole('button', { name: 'box-1@example.test', exact: true })).toBeVisible()
   const field = page.getByRole('textbox', { name: '邮箱页码' })
   await field.fill('13')
@@ -138,7 +139,7 @@ test('页码可直接跳到第 13 页，超出范围时使用最后一页', asyn
     width: getComputedStyle(el).scrollbarWidth, color: getComputedStyle(el).scrollbarColor,
     scrolls: el.scrollHeight > el.clientHeight,
   }))
-  expect(scrollbar).toEqual({ width: 'thin', color: 'rgb(113, 107, 145) rgba(0, 0, 0, 0)', scrolls: true })
+  expect(scrollbar).toEqual({ width: 'thin', color: 'rgb(181, 181, 181) rgba(0, 0, 0, 0)', scrolls: true })
 })
 
 test('单封删除须确认，取消时不发请求，确认后只删除选中的一封', async ({ page }) => {
@@ -152,7 +153,7 @@ test('单封删除须确认，取消时不发请求，确认后只删除选中�
     remaining = remaining.filter(m => m.id !== 27)
     return route.fulfill({ json: { success: true, deleted: true } })
   })
-  await page.goto('/ui/')
+  await page.goto('/')
   await page.getByRole('button', { name: /登录验证码/ }).click()
   await page.getByRole('button', { name: '删除这封邮件' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -180,7 +181,7 @@ test('清空明确显示当前地址，失败保留邮件，重试成功后保�
     remaining = []
     return route.fulfill({ json: { success: true, deletedCount: 1 } })
   })
-  await page.goto('/ui/')
+  await page.goto('/')
   await page.getByRole('button', { name: '清空收件', exact: true }).click()
   await expect(page.getByRole('dialog').getByText(boxes[0].address)).toBeVisible()
   await page.getByRole('button', { name: '确认清空' }).click()
@@ -205,7 +206,7 @@ test('新版登录支持密码显示、错误提示和登录后直接打开收�
     signedIn = true
     return route.fulfill({ json: { success: true, role: 'admin' } })
   })
-  await page.goto('/ui/')
+  await page.goto('/')
   await page.getByLabel('用户名或邮箱').fill('owner')
   await page.getByLabel('密码', { exact: true }).fill('bad')
   await page.getByRole('button', { name: '显示密码' }).click()
@@ -217,7 +218,7 @@ test('新版登录支持密码显示、错误提示和登录后直接打开收�
   await page.getByLabel('密码', { exact: true }).fill('fixture-pass')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('heading', { name: '收件箱', exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/\/ui\/$/)
+  await expect(page).toHaveURL('http://127.0.0.1:4173/')
 })
 
 test('删除邮箱需要输入准确地址，取消不发请求，成功后切换到剩余邮箱', async ({ page }) => {
@@ -236,7 +237,7 @@ test('删除邮箱需要输入准确地址，取消不发请求，成功后切�
     removed = true
     return route.fulfill({ json: { success: true, deleted: true } })
   })
-  await page.goto('/ui/')
+  await page.goto('/')
   const remove = page.getByRole('button', { name: '删除邮箱地址', exact: true })
   await remove.click()
   const confirm = page.getByRole('button', { name: '确认删除', exact: true })
@@ -256,7 +257,42 @@ test('删除邮箱需要输入准确地址，取消不发请求，成功后切�
 
 test('普通用户看不到删除邮箱地址的管理操作', async ({ page }) => {
   await fixtures(page, 'user')
-  await page.goto('/ui/')
+  await page.goto('/')
   await expect(page.getByRole('button', { name: /登录验证码/ })).toBeVisible()
   await expect(page.getByRole('button', { name: '删除邮箱地址', exact: true })).toHaveCount(0)
+})
+
+test('根路径是带圆角的新版工作台，旧入口跳到新版而不是加载旧界面', async ({ page }) => {
+  await fixtures(page)
+  for (const path of ['/ui/', '/login.html', '/html/admin.html']) {
+    await page.goto(path)
+    await expect(page).toHaveURL('http://127.0.0.1:4173/')
+    await expect(page.getByRole('heading', { name: '收件箱', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: /原版|旧版/ })).toHaveCount(0)
+  }
+  const corner = await page.locator('.mail-layout').evaluate(el => getComputedStyle(el).borderTopLeftRadius)
+  expect(parseFloat(corner)).toBeGreaterThan(0)
+})
+
+test('Geist 和 Geist Mono 实际加载于当前站点，不依赖第三方字体', async ({ page }) => {
+  const fonts = []
+  page.on('response', r => { if (r.request().resourceType() === 'font') fonts.push([r.url(), r.ok()]) })
+  await fixtures(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: /登录验证码/ }).click()
+  await expect(page.getByRole('button', { name: '复制验证码' })).toBeVisible()
+  const used = await page.evaluate(async () => {
+    await document.fonts.ready
+    return {
+      body: getComputedStyle(document.body).fontFamily,
+      code: getComputedStyle(document.querySelector('code')!).fontFamily,
+      loaded: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family),
+    }
+  })
+  expect(used.body).toMatch(/^Geist,/)
+  expect(used.code).toContain('Geist Mono')
+  expect(used.loaded).toContain('Geist')
+  expect(used.loaded).toContain('Geist Mono')
+  expect(fonts).toHaveLength(2)
+  expect(fonts.every(([url, ok]) => ok && String(url).startsWith('http://127.0.0.1:4173/assets/mailfree/'))).toBe(true)
 })

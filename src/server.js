@@ -27,20 +27,17 @@ export default {
    * @returns {Promise<Response>} HTTP响应对象
    */
   async fetch(request, env, ctx) {
-    // 获取数据库连接
-    let DB;
+    // Cloudflare normally serves assets directly. The Worker-first path must
+    // also serve the public app shell without requiring a D1 connection.
+    const assetResponse = await createAssetManager().handleAssetRequest(request, env);
+    if (assetResponse) return assetResponse;
+
     try {
-      DB = await getInitializedDatabase(env);
+      await getInitializedDatabase(env);
     } catch (error) {
       console.error('数据库连接失败:', error.message);
       return new Response('数据库连接失败，请检查配置', { status: 500 });
     }
-
-    // 解析邮件域名
-    const MAIL_DOMAINS = (env.MAIL_DOMAIN || 'temp.example.com')
-      .split(/[,\s]+/)
-      .map(d => d.trim())
-      .filter(Boolean);
 
     // 创建路由器并添加认证中间件
     const router = createRouter();
@@ -52,9 +49,7 @@ export default {
       return routeResponse;
     }
 
-    // 使用资源管理器处理静态资源请求
-    const assetManager = createAssetManager();
-    return await assetManager.handleAssetRequest(request, env, MAIL_DOMAINS);
+    return new Response('Not Found', { status: 404 });
   },
 
   /**

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Inbox, LockKeyhole, Mail, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react'
 import { api, ApiError } from './api'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
@@ -29,16 +29,16 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
       setError(e instanceof ApiError && e.status === 401 ? '账号或密码不正确。' : e instanceof Error ? e.message : '登录失败，请重试。')
     } finally { setBusy(false) }
   }
-  return <main className="grid min-h-dvh place-items-center bg-[#f3f2fa] p-4 sm:p-8">
-    <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-border bg-surface shadow-xl shadow-[#2a2040]/10 md:grid-cols-[1fr_1.1fr]">
-      <aside className="bg-rail p-7 text-white sm:p-10">
-        <div className="flex items-center gap-3 text-lg font-semibold"><span className="grid size-10 place-items-center rounded-xl bg-[#6255df]"><Mail size={20} /></span>Mailfree</div>
+  return <main className="grid min-h-dvh place-items-center bg-rail p-4 sm:p-8">
+    <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-border bg-surface shadow-sm md:grid-cols-[1fr_1.1fr]">
+      <aside className="border-b border-border bg-muted p-7 text-foreground md:border-r md:border-b-0 sm:p-10">
+        <div className="flex items-center gap-3 text-lg font-semibold"><span className="grid size-10 place-items-center rounded-xl bg-primary text-white"><Mail size={20} /></span>Mailfree</div>
         <div className="mt-7 md:mt-20">
-          <p className="mb-3 text-xs font-semibold tracking-widest text-indigo-200">临时邮箱工作台</p>
+          <p className="mb-3 text-xs font-semibold tracking-widest text-subtle">临时邮箱工作台</p>
           <p className="text-3xl leading-tight font-semibold sm:text-4xl">登录你的<br className="hidden md:block" /> Mailfree 收件箱</p>
-          <p className="mt-4 max-w-60 text-sm leading-6 text-indigo-200">在一个地方切换邮箱地址、查收邮件和复制验证码。</p>
+          <p className="mt-4 max-w-60 text-sm leading-6 text-subtle">在一个地方切换邮箱地址、查收邮件和复制验证码。</p>
         </div>
-        <div className="mt-9 hidden items-center gap-2 border-t border-white/15 pt-5 text-xs text-indigo-200 md:flex"><Inbox size={15} /> 沿用已有账号和邮箱</div>
+
       </aside>
       <section className="p-7 sm:p-10 md:py-14" aria-labelledby="login-heading">
         <span className="mb-5 grid size-10 place-items-center rounded-xl bg-muted text-primary"><LockKeyhole size={19} /></span>
@@ -60,7 +60,7 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
         </form>
         <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-subtle">
           <span className="flex items-center gap-1.5"><ShieldCheck size={15} /> 使用现有登录会话</span>
-          <a href="/login.html" className="inline-flex items-center gap-1.5 text-primary hover:underline"><ArrowLeft size={14} /> 原版登录</a>
+
         </footer>
       </section>
     </div>

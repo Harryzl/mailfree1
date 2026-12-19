@@ -282,59 +282,65 @@ function App() {
     </section>
   </main>
 
-  return <main className="mail-layout">
-    <aside className="column border-r border-white/10 bg-rail text-white" data-active={pane === 'boxes'} aria-label="邮箱地址">
+  return <main className="workspace">
+    <header className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 sm:px-4">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-white"><MailIcon size={16} aria-hidden="true" /></span>
+        <p className="text-sm font-semibold tracking-tight">Mailfree</p>
+        <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:inline-block" />
+        <p className="hidden truncate text-xs text-subtle sm:block">邮箱工作台</p>
+      </div>
+      <Button variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut()}><LogOut /> 退出登录</Button>
+    </header>
+    <div className="mail-layout">
+    <aside className="column border-r border-border bg-rail text-foreground" data-active={pane === 'boxes'} aria-label="邮箱地址">
       <div className="px-5 pt-6 pb-5">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-[#6255df]"><MailIcon size={20} aria-hidden="true" /></span>
-          <div><div className="text-lg font-semibold leading-tight">Mailfree</div><p className="mt-1 text-xs text-indigo-200">临时邮箱工作台</p></div>
+        <div className="mb-4 flex items-center gap-2">
+          <AtSign size={16} className="text-subtle" aria-hidden="true" />
+          <h2 className="text-sm font-semibold">邮箱地址</h2>
         </div>
         {!oneBox && <>
-          <Button className="mb-4 w-full bg-[#6255df] hover:bg-[#7468ea]" disabled={!domains.length} onClick={() => { setCreating(v => !v); setCreateError('') }} aria-expanded={creating}><Plus /> 新建邮箱</Button>
-          {creating && <form className="mb-4 space-y-2 rounded-xl bg-white/10 p-3" onSubmit={e => { e.preventDefault(); void create() }}>
-            <label htmlFor="local" className="text-xs text-indigo-100">自定义地址</label>
+          <Button className="mb-4 w-full" disabled={!domains.length} onClick={() => { setCreating(v => !v); setCreateError('') }} aria-expanded={creating}><Plus /> 新建邮箱</Button>
+          {creating && <form className="mb-4 space-y-2 rounded-xl bg-muted p-3" onSubmit={e => { e.preventDefault(); void create() }}>
+            <label htmlFor="local" className="text-xs text-subtle">自定义地址</label>
             <Input id="local" value={local} onChange={e => setLocal(e.target.value)} placeholder="例如 inbox" pattern="[A-Za-z0-9._\-]{1,64}" className="w-full" required />
-            <select aria-label="新邮箱域名" className="w-full rounded-lg border border-white/20 bg-rail px-2 py-2 text-sm" value={createDomain} onChange={e => setCreateDomain(Number(e.target.value))}>
+            <select aria-label="新邮箱域名" className="w-full rounded-lg border border-border bg-rail px-2 py-2 text-sm" value={createDomain} onChange={e => setCreateDomain(Number(e.target.value))}>
               {domains.map((d, i) => <option key={d} value={i}>@{d}</option>)}
             </select>
             <div className="flex gap-2">
               <Button size="sm" type="submit" disabled={createBusy}>创建</Button>
               <Button size="sm" variant="outline" disabled={createBusy} onClick={() => void create(true)}>随机生成</Button>
             </div>
-            {createError && <p role="alert" className="text-xs text-red-200">{createError}</p>}
+            {createError && <p role="alert" className="text-xs text-red-800">{createError}</p>}
           </form>}
-          <Input aria-label="搜索邮箱地址" placeholder="搜索邮箱地址" value={boxSearch} onChange={e => setBoxSearch(e.target.value)} className="mb-2 w-full border-white/20 bg-white/10 text-white placeholder:text-indigo-200" />
-          <select aria-label="按域名筛选" className="w-full rounded-lg border border-white/20 bg-rail px-2.5 py-2 text-sm" value={domain} onChange={e => { setPage(0); setDomain(e.target.value) }}>
+          <Input aria-label="搜索邮箱地址" placeholder="搜索邮箱地址" value={boxSearch} onChange={e => setBoxSearch(e.target.value)} className="mb-2 w-full border-border bg-surface text-foreground placeholder:text-subtle" />
+          <select aria-label="按域名筛选" className="w-full rounded-lg border border-border bg-rail px-2.5 py-2 text-sm" value={domain} onChange={e => { setPage(0); setDomain(e.target.value) }}>
             <option value="">全部域名</option>{domains.map(d => <option key={d} value={d}>{d}</option>)}
           </select>
         </>}
-        <p className="mt-5 text-xs font-medium tracking-wide text-indigo-200">邮箱地址{!oneBox ? ' · ' + total : ''}</p>
+        <p className="mt-5 text-xs font-medium tracking-wide text-subtle">邮箱地址{!oneBox ? ' · ' + total : ''}</p>
       </div>
       <div className="scroll-area mailbox-scroll space-y-1 px-3 pb-3" aria-busy={boxesBusy}>
-        {boxesError && <p className="px-2 text-sm text-red-200" role="alert">{boxesError} <button className="underline" onClick={() => setBoxRetry(n => n + 1)}>重试</button></p>}
-        {(oneBox ? [{ id: 0, address: selected }] : boxes).map(b => <button key={b.address} title={b.address} onClick={() => select(b.address)} aria-pressed={b.address === selected} className={'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-200 ' + (b.address === selected ? 'bg-white/15 font-medium text-white' : 'text-indigo-100 hover:bg-white/10')}>
-          <AtSign size={15} className="shrink-0 text-indigo-200" /><span className="truncate">{b.address}</span>
+        {boxesError && <p className="px-2 text-sm text-red-800" role="alert">{boxesError} <button className="underline" onClick={() => setBoxRetry(n => n + 1)}>重试</button></p>}
+        {(oneBox ? [{ id: 0, address: selected }] : boxes).map(b => <button key={b.address} title={b.address} onClick={() => select(b.address)} aria-pressed={b.address === selected} className={'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ' + (b.address === selected ? 'bg-muted font-medium text-foreground' : 'text-subtle hover:bg-muted')}>
+          <AtSign size={15} className="shrink-0 text-subtle" /><span className="truncate">{b.address}</span>
         </button>)}
-        {!boxesBusy && !boxesError && !oneBox && !boxes.length && <p className="px-2 text-sm text-indigo-200">没有匹配的邮箱地址。</p>}
+        {!boxesBusy && !boxesError && !oneBox && !boxes.length && <p className="px-2 text-sm text-subtle">没有匹配的邮箱地址。</p>}
       </div>
-      <div className="border-t border-white/10 px-4 py-3">
-        {!oneBox && pageCount > 1 && <form className="mb-3 flex items-center justify-between gap-1 text-xs text-indigo-100" onSubmit={e => { e.preventDefault(); jumpPage() }}>
-          <button type="button" aria-label="上一页邮箱" disabled={!page || boxesBusy} className="rounded p-2 hover:bg-white/10 disabled:opacity-40" onClick={() => setPage(n => n - 1)}><ChevronLeft size={16} /></button>
+      <div className="border-t border-border px-4 py-3">
+        {!oneBox && pageCount > 1 && <form className="mb-3 flex items-center justify-between gap-1 text-xs text-subtle" onSubmit={e => { e.preventDefault(); jumpPage() }}>
+          <button type="button" aria-label="上一页邮箱" disabled={!page || boxesBusy} className="rounded p-2 hover:bg-muted disabled:opacity-40" onClick={() => setPage(n => n - 1)}><ChevronLeft size={16} /></button>
           <div className="flex items-center gap-1.5">
-            <Input aria-label="邮箱页码" inputMode="numeric" value={pageInput} onChange={e => setPageInput(e.target.value)} onFocus={e => e.currentTarget.select()} className="h-8 w-11 border-white/20 bg-white/10 px-1 text-center text-xs text-white" />
+            <Input aria-label="邮箱页码" inputMode="numeric" value={pageInput} onChange={e => setPageInput(e.target.value)} onFocus={e => e.currentTarget.select()} className="h-8 w-11 border-border bg-surface px-1 text-center text-xs text-foreground" />
             <span className="whitespace-nowrap">/ {pageCount}</span>
-            <button type="submit" disabled={boxesBusy} className="rounded px-1.5 py-1.5 hover:bg-white/10 disabled:opacity-40">跳转</button>
+            <button type="submit" disabled={boxesBusy} className="rounded px-1.5 py-1.5 hover:bg-muted disabled:opacity-40">跳转</button>
           </div>
-          <button type="button" aria-label="下一页邮箱" disabled={page + 1 >= pageCount || boxesBusy} className="rounded p-2 hover:bg-white/10 disabled:opacity-40" onClick={() => setPage(n => n + 1)}><ChevronRight size={16} /></button>
+          <button type="button" aria-label="下一页邮箱" disabled={page + 1 >= pageCount || boxesBusy} className="rounded p-2 hover:bg-muted disabled:opacity-40" onClick={() => setPage(n => n + 1)}><ChevronRight size={16} /></button>
         </form>}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <a href="/" className="inline-flex items-center gap-2 rounded text-sm text-indigo-100 hover:text-white"><ArrowLeft size={15} /> 返回原版</a>
-          <button type="button" disabled={signingOut} onClick={() => void signOut()} className="inline-flex items-center gap-2 rounded text-sm text-indigo-100 hover:text-white disabled:opacity-40"><LogOut size={15} /> 退出登录</button>
-        </div>
       </div>
     </aside>
 
-    <section className="column border-r border-border bg-[#fbfbfd]" data-active={pane === 'list'} aria-label="收件列表">
+    <section className="column border-r border-border bg-surface" data-active={pane === 'list'} aria-label="收件列表">
       <header className="border-b border-border bg-surface px-5 pt-5 pb-4">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -359,7 +365,7 @@ function App() {
       {mailError && <div className="border-b border-red-100 bg-red-50 px-5 py-3 text-sm text-red-800" role="alert">{mailError} <button className="underline" onClick={() => setMailRetry(n => n + 1)}>重试</button></div>}
       <div className="scroll-area flex flex-col" aria-busy={mailBusy}>
         {!mailBusy && !mailError && !mail.length && <Empty title={selected ? '还没有收到邮件' : '选择一个邮箱'}>{selected ? '新邮件会出现在这里，也可以点右上角刷新。' : '从邮箱列表选择一个地址，或新建一个。'}</Empty>}
-        {mail.map(m => <button key={m.id} type="button" aria-pressed={m.id === opened} onClick={() => open(m.id)} className={'border-b border-border px-5 py-4 text-left focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ' + (m.id === opened ? 'bg-[#edeaff]' : 'bg-surface hover:bg-muted')}>
+        {mail.map(m => <button key={m.id} type="button" aria-pressed={m.id === opened} onClick={() => open(m.id)} className={'mx-2 my-0.5 rounded-xl border border-transparent px-3 py-3 text-left focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ' + (m.id === opened ? 'border-border bg-muted' : 'bg-surface hover:bg-muted')}>
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="truncate text-xs font-medium text-subtle">{m.sender || '未知发件人'}</span>
             <time className="shrink-0 text-[11px] text-subtle">{when(m.received_at)}</time>
@@ -386,7 +392,7 @@ function App() {
         <div className="scroll-area px-5 py-6 lg:px-8">
           <h2 className="mb-4 text-2xl font-semibold break-words">{message?.subject || current?.subject || '（无主题）'}</h2>
           <div className="mb-6 flex flex-wrap items-center gap-2 text-sm text-subtle"><span className="break-all">{message?.sender || current?.sender}</span><time>{when(message?.received_at || current?.received_at)}</time></div>
-          {code && <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-[#ded9ff] bg-[#f4f2ff] px-4 py-3 text-primary">
+          {code && <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted px-4 py-3 text-primary">
             <KeyRound size={17} /><span className="text-sm">验证码</span><code className="font-semibold tracking-widest">{code}</code><Button variant="outline" size="sm" className="ml-auto" onClick={() => void copy(code, '验证码')}><Copy /> 复制验证码</Button>
           </div>}
           {detailError ? <div role="alert"><p className="mb-2 text-sm text-red-800">{detailError}</p><Button variant="outline" onClick={() => { setDetailError(''); setDetailRetry(n => n + 1) }}>重试</Button></div> : !message ? <p role="status" className="text-sm text-subtle">正在加载正文…</p> :
@@ -398,7 +404,8 @@ function App() {
             </>}
         </div>}
     </article>
-    <dialog ref={deleteDialog} aria-labelledby="delete-title" aria-describedby="delete-description" onCancel={e => { e.preventDefault(); if (!deleting) setDeleteTarget(undefined) }} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-rail/50">
+    </div>
+    <dialog ref={deleteDialog} aria-labelledby="delete-title" aria-describedby="delete-description" onCancel={e => { e.preventDefault(); if (!deleting) setDeleteTarget(undefined) }} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/40">
       <h2 id="delete-title" className="text-lg font-semibold">{deleteTarget?.mailbox ? '删除这个邮箱地址？' : deleteTarget?.id === undefined ? '清空当前收件箱？' : '删除这封邮件？'}</h2>
       <div id="delete-description" className="mt-2 space-y-2 text-sm leading-6 text-subtle">
         <p className="font-medium break-all text-foreground">{deleteTarget?.address}</p>
@@ -418,7 +425,7 @@ function App() {
       </div>
     </dialog>
     <div aria-live="polite" className="fixed right-4 bottom-4 z-10 max-w-[calc(100vw-2rem)]">
-      {notice && <button type="button" onClick={() => setNotice('')} className="flex items-center gap-2 rounded-lg bg-rail px-4 py-3 text-sm text-white shadow-lg"><Check size={16} />{notice}</button>}
+      {notice && <button type="button" onClick={() => setNotice('')} className="flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm text-white shadow-lg"><Check size={16} />{notice}</button>}
     </div>
   </main>
 }

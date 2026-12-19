@@ -8,7 +8,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'node tests/local-server.mjs',
-    url: 'http://127.0.0.1:4173/ui/',
+    url: 'http://127.0.0.1:4173/',
     reuseExistingServer: false,
   },
 })

@@ -9,6 +9,22 @@ import { extractEmail } from '../utils/common.js';
 import { getMailboxIdByAddress } from '../db/index.js';
 import { parseEmailBody } from '../email/parser.js';
 
+// Only trust the authenticated identity provided by the Worker router.
+async function canDeleteFromMailbox(db, options, mailboxId, bulk = false) {
+  const session = options.authPayload;
+  if (!session) return false;
+  if (session.role === 'admin' && (
+    session.username === '__root__' ||
+    (options.adminName && String(session.username || '').toLowerCase() === options.adminName.toLowerCase())
+  )) return true;
+  if (session.role === 'mailbox') return !bulk && Number(session.mailboxId) === Number(mailboxId);
+  if (!['user', 'admin'].includes(session.role) || !session.userId) return false;
+  const { results } = await db.prepare(
+    'SELECT 1 FROM user_mailboxes WHERE user_id = ? AND mailbox_id = ? LIMIT 1'
+  ).bind(session.userId, mailboxId).all();
+  return Boolean(results?.length);
+}
+
 /**
  * 处理邮件相关 API
  * @param {Request} request - HTTP 请求
@@ -134,6 +150,7 @@ export async function handleEmailsApi(request, db, url, path, options) {
         return Response.json({ success: true, deletedCount: 0 });
       }
       
+      if (!await canDeleteFromMailbox(db, options, mailboxId, true)) return errorResponse('无权清空此邮箱', 403);
       const result = await db.prepare(`DELETE FROM messages WHERE mailbox_id = ?`).bind(mailboxId).run();
       const deletedCount = result?.meta?.changes || 0;
       
@@ -235,14 +252,18 @@ export async function handleEmailsApi(request, db, url, path, options) {
   // 删除单封邮件
   if (request.method === 'DELETE' && path.startsWith('/api/email/')) {
     if (isMock) return errorResponse('演示模式不可删除', 403);
-    const emailId = path.split('/')[3];
+    const emailId = Number(path.match(/^\/api\/email\/(\d+)$/)?.[1]);
     
-    if (!emailId || !Number.isInteger(parseInt(emailId))) {
+    if (!Number.isSafeInteger(emailId) || emailId <= 0) {
       return errorResponse('无效的邮件ID', 400);
     }
     
     try {
-      const result = await db.prepare(`DELETE FROM messages WHERE id = ?`).bind(emailId).run();
+      const { results } = await db.prepare('SELECT mailbox_id FROM messages WHERE id = ? LIMIT 1').bind(emailId).all();
+      const mailboxId = results?.[0]?.mailbox_id;
+      if (!mailboxId) return errorResponse('邮件不存在或已被删除', 404);
+      if (!await canDeleteFromMailbox(db, options, mailboxId)) return errorResponse('无权删除此邮件', 403);
+      const result = await db.prepare(`DELETE FROM messages WHERE id = ? AND mailbox_id = ?`).bind(emailId, mailboxId).run();
       const deleted = (result?.meta?.changes || 0) > 0;
       
       return Response.json({

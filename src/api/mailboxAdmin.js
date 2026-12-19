@@ -45,10 +45,10 @@ export async function handleMailboxAdminApi(request, db, url, path, options) {
         if (!own?.results?.length) return errorResponse('Forbidden', 403);
       }
 
-      try { await db.exec('BEGIN'); } catch (_) { }
-      await db.prepare('DELETE FROM messages WHERE mailbox_id = ?').bind(mailboxId).run();
-      const deleteResult = await db.prepare('DELETE FROM mailboxes WHERE id = ?').bind(mailboxId).run();
-      try { await db.exec('COMMIT'); } catch (_) { }
+      const [, deleteResult] = await db.batch([
+        db.prepare('DELETE FROM messages WHERE mailbox_id = ?').bind(mailboxId),
+        db.prepare('DELETE FROM mailboxes WHERE id = ?').bind(mailboxId),
+      ]);
 
       const deleted = (deleteResult?.meta?.changes || 0) > 0;
 
@@ -59,7 +59,6 @@ export async function handleMailboxAdminApi(request, db, url, path, options) {
 
       return Response.json({ success: deleted, deleted });
     } catch (e) {
-      try { await db.exec('ROLLBACK'); } catch (_) { }
       return errorResponse('删除失败', 500);
     }
   }

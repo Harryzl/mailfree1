@@ -1,14 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import DOMPurify from 'dompurify'
-import { ArrowDownToLine, ArrowLeft, ArrowUpRight, AtSign, Check, ChevronLeft, ChevronRight, Copy, Inbox, KeyRound, Mail as MailIcon, Plus, RefreshCw } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, AtSign, Check, ChevronLeft, ChevronRight, Copy, Inbox, KeyRound, LogOut, Mail as MailIcon, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { api, ApiError, query, type Box, type Mail, type Message, type Session } from './api'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
+import { Login } from './login'
 import './styles.css'
 
 const PAGE_SIZE = 30
 const MAIL_LIMIT = 50
+type DeleteTarget = { address: string; id?: number; subject?: string; mailbox?: boolean }
 const errorText = (e: unknown) => e instanceof Error ? e.message : '请求失败，请重试。'
 const isAbort = (e: unknown) => e instanceof Error && e.name === 'AbortError'
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -44,6 +46,7 @@ function App() {
   const [domains, setDomains] = useState<string[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
+  const [pageInput, setPageInput] = useState('1')
   const [boxSearch, setBoxSearch] = useState('')
   const [q, setQ] = useState('')
   const [domain, setDomain] = useState('')
@@ -67,8 +70,26 @@ function App() {
   const [createDomain, setCreateDomain] = useState(0)
   const [local, setLocal] = useState('')
   const [createError, setCreateError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>()
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [deleteAddress, setDeleteAddress] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
+  const deleteDialog = useRef<HTMLDialogElement>(null)
+  const cancelDeleteButton = useRef<HTMLButtonElement>(null)
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const canDelete = !!session && session.role !== 'guest'
 
   const oneBox = session?.role === 'mailbox'
+  useEffect(() => setPageInput(String(page + 1)), [page])
+  useEffect(() => {
+    const dialog = deleteDialog.current
+    if (!dialog) return
+    if (deleteTarget && !dialog.open) {
+      dialog.showModal()
+      cancelDeleteButton.current?.focus()
+    } else if (!deleteTarget && dialog.open) dialog.close()
+  }, [deleteTarget])
   useEffect(() => {
     const abort = new AbortController()
     api<Session>('session', { signal: abort.signal }).then(s => {
@@ -105,6 +126,11 @@ function App() {
       .then(data => {
         setBoxes(data.list)
         setTotal(data.total)
+        const last = Math.max(0, Math.ceil(data.total / PAGE_SIZE) - 1)
+        if (page > last) {
+          setPage(last)
+          return
+        }
         setSelected(old => old || data.list[0]?.address || '')
       })
       .catch(e => { if (!isAbort(e)) setBoxesError(errorText(e)) })
@@ -113,7 +139,7 @@ function App() {
   }, [session, oneBox, page, q, domain, boxRetry])
 
   useEffect(() => {
-    if (!selected) return
+    if (!selected || deleting) return
     let active: AbortController | undefined
     async function load(manual = false) {
       if ((!manual && document.visibilityState !== 'visible') || active) return
@@ -121,7 +147,10 @@ function App() {
       active = abort
       if (manual) setMailBusy(true)
       setMailError('')
-      try { setMail(await api<Mail[]>('emails?' + query({ mailbox: selected, limit: MAIL_LIMIT }), { signal: abort.signal })) }
+      try {
+        const data = await api<Mail[]>('emails?' + query({ mailbox: selected, limit: MAIL_LIMIT }), { signal: abort.signal })
+        if (!abort.signal.aborted) setMail(data)
+      }
       catch (e) { if (!isAbort(e)) setMailError(errorText(e)) }
       finally {
         if (!abort.signal.aborted) setMailBusy(false)
@@ -131,7 +160,7 @@ function App() {
     void load(true)
     const timer = window.setInterval(() => void load(), 45_000)
     return () => { clearInterval(timer); active?.abort() }
-  }, [selected, mailRetry])
+  }, [selected, mailRetry, deleting])
 
   useEffect(() => {
     if (!opened) return
@@ -174,16 +203,82 @@ function App() {
     } catch (e) { setCreateError(errorText(e)) }
     finally { setCreateBusy(false) }
   }
+  function jumpPage() {
+    if (!/^\d+$/.test(pageInput.trim())) {
+      setPageInput(String(page + 1))
+      return
+    }
+    const next = Math.max(1, Math.min(pageCount, Number(pageInput)))
+    setPageInput(String(next))
+    setPage(next - 1)
+  }
+  function requestDelete(target: DeleteTarget) {
+    setDeleteError('')
+    setDeleteAddress('')
+    setDeleteTarget(target)
+  }
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return
+    const target = deleteTarget
+    if (target.mailbox && deleteAddress.trim() !== target.address) return
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      const single = target.id !== undefined
+      const result = await api<{ success: boolean; deleted?: boolean; deletedCount?: number }>(
+        target.mailbox ? 'mailboxes?' + query({ address: target.address }) :
+          single ? 'email/' + target.id : 'emails?' + query({ mailbox: target.address }),
+        { method: 'DELETE' }
+      )
+      if (result.success !== true || (target.mailbox && result.deleted !== true)) throw new Error('删除失败，请重试。')
+      if (target.mailbox) {
+        setBoxes(old => old.filter(b => b.address !== target.address))
+        setBoxRetry(n => n + 1)
+        if (target.address === selected) setSelected('')
+      }
+      if (target.address === selected) {
+        setMail(old => single ? old.filter(m => m.id !== target.id) : [])
+        if (!single || opened === target.id) {
+          setOpened(undefined); setMessage(undefined); setDetailError(''); setHtmlView(false)
+          setPane('list')
+        }
+      }
+      setDeleteTarget(undefined)
+      setNotice(target.mailbox ? '邮箱地址已删除' : single ? (result.deleted ? '邮件已删除' : '邮件已不存在') : '收件箱已清空 · 删除 ' + (result.deletedCount ?? 0) + ' 封')
+    } catch (e) {
+      setDeleteError(errorText(e))
+    } finally {
+      setDeleting(false)
+    }
+  }
+  async function signOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      const result = await api<{ success: boolean }>('logout', { method: 'POST' })
+      if (!result.success) throw new Error('退出失败，请重试。')
+      window.location.reload()
+    } catch (e) {
+      setNotice(errorText(e))
+      setSigningOut(false)
+    }
+  }
   const current = mail.find(m => m.id === opened)
   const code = message?.verification_code || current?.verification_code
   const download = message?.download === '/api/email/' + opened + '/download' ? message.download : undefined
+
+  if (signedOut) return <Login onSuccess={() => {
+    setSignedOut(false)
+    setBootError('')
+    setBootRetry(n => n + 1)
+  }} />
 
   if (!session) return <main className="mx-auto flex min-h-dvh max-w-md items-center p-6">
     <section className="w-full rounded-2xl border border-border bg-surface p-8">
       <div className="mb-6 grid size-12 place-items-center rounded-xl bg-primary text-white"><MailIcon aria-hidden="true" /></div>
       <h1 className="mb-2 text-2xl font-semibold">Mailfree 收件箱</h1>
-      <p className="mb-5 text-sm text-subtle" role="status">{signedOut ? '先用你现有的 Mailfree 账号登录，然后回来打开 /ui/。' : bootError || '正在检查登录状态…'}</p>
-      {signedOut ? <Button asChild><a href="/login.html">去原版登录 <ArrowUpRight /></a></Button> : bootError && <Button onClick={() => { setBootError(''); setBootRetry(n => n + 1) }}>重试</Button>}
+      <p className="mb-5 text-sm text-subtle" role="status">{bootError || '正在检查登录状态…'}</p>
+      {bootError && <Button onClick={() => { setBootError(''); setBootRetry(n => n + 1) }}>重试</Button>}
     </section>
   </main>
 
@@ -215,7 +310,7 @@ function App() {
         </>}
         <p className="mt-5 text-xs font-medium tracking-wide text-indigo-200">邮箱地址{!oneBox ? ' · ' + total : ''}</p>
       </div>
-      <div className="scroll-area space-y-1 px-3 pb-3" aria-busy={boxesBusy}>
+      <div className="scroll-area mailbox-scroll space-y-1 px-3 pb-3" aria-busy={boxesBusy}>
         {boxesError && <p className="px-2 text-sm text-red-200" role="alert">{boxesError} <button className="underline" onClick={() => setBoxRetry(n => n + 1)}>重试</button></p>}
         {(oneBox ? [{ id: 0, address: selected }] : boxes).map(b => <button key={b.address} title={b.address} onClick={() => select(b.address)} aria-pressed={b.address === selected} className={'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-200 ' + (b.address === selected ? 'bg-white/15 font-medium text-white' : 'text-indigo-100 hover:bg-white/10')}>
           <AtSign size={15} className="shrink-0 text-indigo-200" /><span className="truncate">{b.address}</span>
@@ -223,12 +318,19 @@ function App() {
         {!boxesBusy && !boxesError && !oneBox && !boxes.length && <p className="px-2 text-sm text-indigo-200">没有匹配的邮箱地址。</p>}
       </div>
       <div className="border-t border-white/10 px-4 py-3">
-        {!oneBox && total > PAGE_SIZE && <div className="mb-3 flex items-center justify-between text-xs text-indigo-100">
-          <button aria-label="上一页邮箱" disabled={!page || boxesBusy} className="rounded p-2 hover:bg-white/10 disabled:opacity-40" onClick={() => setPage(n => n - 1)}><ChevronLeft size={16} /></button>
-          <span>{page + 1} / {Math.ceil(total / PAGE_SIZE)}</span>
-          <button aria-label="下一页邮箱" disabled={(page + 1) * PAGE_SIZE >= total || boxesBusy} className="rounded p-2 hover:bg-white/10 disabled:opacity-40" onClick={() => setPage(n => n + 1)}><ChevronRight size={16} /></button>
-        </div>}
-        <a href="/" className="inline-flex items-center gap-2 rounded text-sm text-indigo-100 hover:text-white"><ArrowLeft size={15} /> 返回原版</a>
+        {!oneBox && pageCount > 1 && <form className="mb-3 flex items-center justify-between gap-1 text-xs text-indigo-100" onSubmit={e => { e.preventDefault(); jumpPage() }}>
+          <button type="button" aria-label="上一页邮箱" disabled={!page || boxesBusy} className="rounded p-2 hover:bg-white/10 disabled:opacity-40" onClick={() => setPage(n => n - 1)}><ChevronLeft size={16} /></button>
+          <div className="flex items-center gap-1.5">
+            <Input aria-label="邮箱页码" inputMode="numeric" value={pageInput} onChange={e => setPageInput(e.target.value)} onFocus={e => e.currentTarget.select()} className="h-8 w-11 border-white/20 bg-white/10 px-1 text-center text-xs text-white" />
+            <span className="whitespace-nowrap">/ {pageCount}</span>
+            <button type="submit" disabled={boxesBusy} className="rounded px-1.5 py-1.5 hover:bg-white/10 disabled:opacity-40">跳转</button>
+          </div>
+          <button type="button" aria-label="下一页邮箱" disabled={page + 1 >= pageCount || boxesBusy} className="rounded p-2 hover:bg-white/10 disabled:opacity-40" onClick={() => setPage(n => n + 1)}><ChevronRight size={16} /></button>
+        </form>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <a href="/" className="inline-flex items-center gap-2 rounded text-sm text-indigo-100 hover:text-white"><ArrowLeft size={15} /> 返回原版</a>
+          <button type="button" disabled={signingOut} onClick={() => void signOut()} className="inline-flex items-center gap-2 rounded text-sm text-indigo-100 hover:text-white disabled:opacity-40"><LogOut size={15} /> 退出登录</button>
+        </div>
       </div>
     </aside>
 
@@ -247,8 +349,13 @@ function App() {
       </header>
       <div className="flex items-center justify-between border-b border-border px-5 py-2.5 text-xs text-subtle">
         <span>{mailBusy && !mail.length ? '正在加载…' : '最近收件 · ' + mail.length}</span>
-        <span title="仅在标签页可见时刷新">45 秒刷新</span>
+        {canDelete && !oneBox && selected && mail.length > 0
+          ? <Button variant="ghost" size="sm" className="text-red-700 hover:bg-red-50" onClick={() => requestDelete({ address: selected })}><Trash2 /> 清空收件</Button>
+          : <span title="仅在标签页可见时刷新">45 秒刷新</span>}
       </div>
+      {session.role === 'admin' && selected && <div className="flex justify-end border-b border-border px-4 py-1">
+        <Button variant="ghost" size="sm" className="text-red-700 hover:bg-red-50" onClick={() => requestDelete({ address: selected, mailbox: true })}><Trash2 /> 删除邮箱地址</Button>
+      </div>}
       {mailError && <div className="border-b border-red-100 bg-red-50 px-5 py-3 text-sm text-red-800" role="alert">{mailError} <button className="underline" onClick={() => setMailRetry(n => n + 1)}>重试</button></div>}
       <div className="scroll-area flex flex-col" aria-busy={mailBusy}>
         {!mailBusy && !mailError && !mail.length && <Empty title={selected ? '还没有收到邮件' : '选择一个邮箱'}>{selected ? '新邮件会出现在这里，也可以点右上角刷新。' : '从邮箱列表选择一个地址，或新建一个。'}</Empty>}
@@ -269,7 +376,10 @@ function App() {
           <Button size="icon" variant="ghost" className="min-[851px]:hidden" aria-label="返回收件列表" onClick={() => setPane('list')}><ArrowLeft /></Button>
           <div className="grid size-9 place-items-center rounded-lg bg-muted text-primary"><Inbox size={18} aria-hidden="true" /></div>
           <div><div className="text-sm font-semibold">邮件预览</div><p className="text-xs text-subtle">点开后才加载正文</p></div>
-          {download && <Button asChild variant="outline" size="sm" className="ml-auto"><a href={download} download><ArrowDownToLine /> EML</a></Button>}
+          <div className="ml-auto flex shrink-0 gap-1">
+            {download && <Button asChild variant="outline" size="sm"><a href={download} download><ArrowDownToLine /> EML</a></Button>}
+            {canDelete && opened && current && <Button variant="ghost" size="sm" aria-label="删除这封邮件" title="删除这封邮件" className="text-red-700 hover:bg-red-50" onClick={() => requestDelete({ address: selected, id: opened, subject: current.subject })}><Trash2 /></Button>}
+          </div>
         </div>
       </div>
       {!opened ? <Empty title="选一封邮件开始阅读">验证码、全文和原始邮件下载都在这里。</Empty> :
@@ -288,6 +398,25 @@ function App() {
             </>}
         </div>}
     </article>
+    <dialog ref={deleteDialog} aria-labelledby="delete-title" aria-describedby="delete-description" onCancel={e => { e.preventDefault(); if (!deleting) setDeleteTarget(undefined) }} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-rail/50">
+      <h2 id="delete-title" className="text-lg font-semibold">{deleteTarget?.mailbox ? '删除这个邮箱地址？' : deleteTarget?.id === undefined ? '清空当前收件箱？' : '删除这封邮件？'}</h2>
+      <div id="delete-description" className="mt-2 space-y-2 text-sm leading-6 text-subtle">
+        <p className="font-medium break-all text-foreground">{deleteTarget?.address}</p>
+        {deleteTarget?.mailbox
+          ? <p>邮箱地址和里面的收件记录会一起删除，无法撤销。若仍有新邮件发到这个地址，它可能被重新创建。</p>
+          : deleteTarget?.id === undefined ? <p>会删除这个邮箱的全部收件，包括没有加载到列表里的邮件。邮箱地址和发件记录会保留。此操作无法撤销。</p>
+          : <p className="break-words">主题：{deleteTarget.subject || '（无主题）'}。删除后无法撤销。</p>}
+      </div>
+      {deleteTarget?.mailbox && <label htmlFor="confirm-address" className="mt-4 block text-sm font-medium">
+        输入完整邮箱地址确认
+        <Input id="confirm-address" name="confirm-address" className="mt-2 w-full" autoComplete="off" autoCapitalize="none" spellCheck={false} value={deleteAddress} onChange={e => setDeleteAddress(e.target.value)} disabled={deleting} />
+      </label>}
+      {deleteError && <p role="alert" className="mt-2 text-sm text-red-800">{deleteError}</p>}
+      <div className="mt-5 flex justify-end gap-2">
+        <Button ref={cancelDeleteButton} disabled={deleting} variant="outline" onClick={() => setDeleteTarget(undefined)}>取消</Button>
+        <Button disabled={deleting || (!!deleteTarget?.mailbox && deleteAddress.trim() !== deleteTarget.address)} className="bg-red-700 hover:bg-red-800" onClick={() => void confirmDelete()}>{deleting ? '处理中…' : deleteTarget?.id === undefined && !deleteTarget?.mailbox ? '确认清空' : '确认删除'}</Button>
+      </div>
+    </dialog>
     <div aria-live="polite" className="fixed right-4 bottom-4 z-10 max-w-[calc(100vw-2rem)]">
       {notice && <button type="button" onClick={() => setNotice('')} className="flex items-center gap-2 rounded-lg bg-rail px-4 py-3 text-sm text-white shadow-lg"><Check size={16} />{notice}</button>}
     </div>
